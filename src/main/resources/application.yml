@@ -9,11 +9,6 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.community.dialect.SQLiteDialect
-  sql:
-    init:
-      mode: always
-      data-locations: classpath:data.sql
-
 server:
   port: 8080
 

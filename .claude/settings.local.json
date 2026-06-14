@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mvn dependency:resolve -q)",
+      "Bash(timeout 30 mvn spring-boot:run -q)"
+    ]
+  }
+}
