@@ -48,8 +48,13 @@ public class BookingController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<BookingResponse>> get(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success(bookingService.getById(id)));
+    public ResponseEntity<ApiResponse<BookingResponse>> get(@PathVariable Long id, Authentication auth) {
+        Long userId = (Long) auth.getPrincipal();
+        BookingResponse booking = bookingService.getById(id);
+        if (!booking.getUserId().equals(userId)) {
+            return ResponseEntity.status(403).body(ApiResponse.error(403, "无权查看此预定"));
+        }
+        return ResponseEntity.ok(ApiResponse.success(booking));
     }
 
     @PostMapping
