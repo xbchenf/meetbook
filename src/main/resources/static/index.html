@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MeetBook - 会议室预定</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/app.css">
+    <style>
+        /* ---------- date picker ---------- */
+        .date-nav-btn {
+            cursor: pointer;
+            color: var(--text-muted);
+            font-size: 20px;
+            user-select: none;
+            transition: color 0.2s;
+            line-height: 1;
+        }
+        .date-nav-btn:hover { color: var(--brass); }
+
+        .date-display {
+            font-family: var(--font-display);
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--navy-900);
+            min-width: 140px;
+            text-align: center;
+        }
+        .date-picker { display: flex; align-items: center; gap: 12px; background: var(--surface); padding: 10px 18px; border-radius: 28px; border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+
+        /* ---------- room card stagger ---------- */
+        .room-card:nth-child(1) { animation-delay: 0.05s; }
+        .room-card:nth-child(2) { animation-delay: 0.12s; }
+        .room-card:nth-child(3) { animation-delay: 0.19s; }
+        .room-card:nth-child(4) { animation-delay: 0.26s; }
+        .room-card:nth-child(5) { animation-delay: 0.33s; }
+        .room-card:nth-child(6) { animation-delay: 0.40s; }
+
+        /* ---------- timeline hour labels ---------- */
+        .timeline-hour {
+            position: absolute;
+            top: 0;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: var(--text-light);
+            line-height: 44px;
+            pointer-events: none;
+        }
+
+        /* ---------- booking tooltip ---------- */
+        .booking-tooltip {
+            position: fixed;
+            background: var(--navy-900);
+            color: #fff;
+            padding: 14px 18px;
+            border-radius: 12px;
+            font-size: 13px;
+            z-index: 500;
+            pointer-events: none;
+            box-shadow: 0 8px 30px rgba(8,13,26,0.35);
+            opacity: 0;
+            transition: opacity 0.15s;
+            max-width: 260px;
+        }
+        .booking-tooltip.show { opacity: 1; }
+        .booking-tooltip-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+        .booking-tooltip-meta { color: #a5adc2; font-size: 12px; margin-bottom: 2px; }
+        .booking-tooltip-time { color: var(--brass); font-size: 12px; font-weight: 600; }
+
+        /* ---------- conflict error ---------- */
+        .conflict-error {
+            background: var(--coral-light);
+            color: #b91c1c;
+            padding: 12px 16px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            margin-bottom: 16px;
+            display: none;
+        }
+        .conflict-error.show { display: block; }
+
+        /* ---------- loading state ---------- */
+        .loading-indicator {
+            text-align: center;
+            padding: 80px 32px;
+            color: var(--text-muted);
+            font-size: 15px;
+        }
+        .loading-indicator .spinner {
+            display: inline-block;
+            width: 32px;
+            height: 32px;
+            border: 3px solid var(--border);
+            border-top-color: var(--brass);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-bottom: 12px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error-state {
+            text-align: center;
+            padding: 80px 32px;
+            color: var(--coral);
+            font-size: 15px;
+        }
+
+        /* ---------- submit button loading ---------- */
+        .btn-primary.loading {
+            position: relative;
+            color: transparent;
+            pointer-events: none;
+        }
+        .btn-primary.loading::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            margin: -10px 0 0 -10px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        /* ---------- responsive ---------- */
+        @media (max-width: 768px) {
+            .page-header { flex-direction: column; align-items: flex-start; gap: 16px; }
+            .room-card-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .rooms-container { padding: 0 16px 40px; }
+            .page-header { padding: 24px 16px 20px; }
+            .btn-row { flex-wrap: wrap; }
+            .modal { width: 100%; max-width: 100vw; border-radius: 16px; margin: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar" id="navbar">
+        <div class="navbar-logo"><a href="/index.html">Meet<span>Book</span></a></div>
+        <div class="navbar-right">
+            <a href="/index.html" class="nav-link active">会议室总览</a>
+            <a href="/my-bookings.html" class="nav-link">我的预定</a>
+            <div class="navbar-user">
+                <div class="navbar-avatar" id="navAvatar">U</div>
+                <span id="navUserName">用户</span>
+                <span style="color:#6b7280;font-size:12px;" id="navDepartment">部门</span>
+            </div>
+            <button class="btn-logout" onclick="logout()">退出登录</button>
+        </div>
+    </nav>
+
+    <!-- Page Header -->
+    <div class="page-header">
+        <div>
+            <h1>会议室预定</h1>
+            <div class="date-label">查看各会议室空闲状态，点击空闲时段快速预定</div>
+        </div>
+        <div class="date-picker">
+            <span class="date-nav-btn" onclick="changeDate(-1)">&#x25C0;</span>
+            <span class="date-display" id="dateDisplay"></span>
+            <span class="date-nav-btn" onclick="changeDate(1)">&#x25B6;</span>
+        </div>
+    </div>
+
+    <!-- Rooms Container -->
+    <div class="rooms-container" id="roomsContainer">
+        <div class="loading-indicator">
+            <div class="spinner"></div>
+            <div>加载会议室数据...</div>
+        </div>
+    </div>
+
+    <!-- Booking Tooltip -->
+    <div class="booking-tooltip" id="bookingTooltip">
+        <div class="booking-tooltip-title" id="tooltipTitle"></div>
+        <div class="booking-tooltip-meta" id="tooltipUser"></div>
+        <div class="booking-tooltip-time" id="tooltipTime"></div>
+    </div>
+
+    <!-- Booking Modal -->
+    <div class="modal-overlay" id="bookingModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 style="font-family:var(--font-display);font-size:20px;font-weight:600;" id="modalRoomName">会议室</h3>
+                <button class="modal-close" onclick="closeBookingModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="conflict-error" id="conflictError"></div>
+                <form id="bookingForm" onsubmit="return submitBooking(event)">
+                    <div class="form-group">
+                        <label class="form-label">日期</label>
+                        <input class="form-input" type="text" id="modalDate" readonly>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">开始时间</label>
+                            <select class="form-select" id="modalStartTime" onchange="checkConflict()">
+                                <option value="">请选择</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">结束时间</label>
+                            <select class="form-select" id="modalEndTime" onchange="checkConflict()">
+                                <option value="">请选择</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">会议标题 <span style="color:var(--coral);">*</span></label>
+                        <input class="form-input" type="text" id="modalTitle" placeholder="输入会议主题" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">描述 <span style="color:var(--text-light);">(可选)</span></label>
+                        <input class="form-input" type="text" id="modalDescription" placeholder="会议备注或议程">
+                    </div>
+                    <div class="btn-row" style="justify-content:flex-end;">
+                        <button type="button" class="btn-cancel" onclick="closeBookingModal()">取消</button>
+                        <button type="submit" class="btn-primary" id="submitBookingBtn">确认预定</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+    (function () {
+        'use strict';
+
+        /* ---------- auth gate ---------- */
+        if (!requireAuth()) return;
+
+        /* ---------- state ---------- */
+        var currentDate = new Date();
+        var currentDateStr = formatDate(currentDate);
+        var rooms = [];
+        var bookings = [];
+        var bookingModalState = { roomId: null };
+
+        /* ---------- DOM Cache ---------- */
+        var $ = function (id) { return document.getElementById(id); };
+        var roomsContainer = $('roomsContainer');
+        var dateDisplay = $('dateDisplay');
+        var bookingModal = $('bookingModal');
+        var modalRoomName = $('modalRoomName');
+        var modalDate = $('modalDate');
+        var modalStartTime = $('modalStartTime');
+        var modalEndTime = $('modalEndTime');
+        var modalTitle = $('modalTitle');
+        var modalDescription = $('modalDescription');
+        var conflictError = $('conflictError');
+        var submitBtn = $('submitBookingBtn');
+        var tooltip = $('bookingTooltip');
+        var tooltipTitle = $('tooltipTitle');
+        var tooltipUser = $('tooltipUser');
+        var tooltipTime = $('tooltipTime');
+
+        /* ---------- helpers ---------- */
+        function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+        function timeStr(h, m) { return pad(h) + ':' + pad(m); }
+
+        function formatDate(d) {
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        }
+
+        function parseDate(str) {
+            var parts = str.split('-');
+            return new Date(+parts[0], +parts[1] - 1, +parts[2]);
+        }
+
+        function formatDateDisplay(d) {
+            var weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+            return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + weekdays[d.getDay()];
+        }
+
+        function parseTime(s) {
+            var parts = s.split(':');
+            return { h: +parts[0], m: +parts[1] };
+        }
+
+        function timeToMinutes(h, m) { return h * 60 + m; }
+
+        /* ---------- toast ---------- */
+        window.showToast = function (msg) {
+            var toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = msg;
+            document.body.appendChild(toast);
+            setTimeout(function () { toast.remove(); }, 3000);
+        };
+
+        /* ---------- navbar ---------- */
+        function renderNavbar() {
+            var user = getUser();
+            if (user) {
+                var initial = (user.realName || user.username || 'U').charAt(0).toUpperCase();
+                $('navAvatar').textContent = initial;
+                $('navUserName').textContent = user.realName || user.username;
+                $('navDepartment').textContent = user.department || '';
+            }
+        }
+
+        /* ---------- date navigation ---------- */
+        window.changeDate = function (delta) {
+            var d = parseDate(currentDateStr);
+            d.setDate(d.getDate() + delta);
+            currentDateStr = formatDate(d);
+            renderDashboard();
+        };
+
+        /* ---------- main render ---------- */
+        function renderDashboard() {
+            dateDisplay.textContent = formatDateDisplay(parseDate(currentDateStr));
+            roomsContainer.innerHTML = '<div class="loading-indicator"><div class="spinner"></div><div>加载会议室数据...</div></div>';
+
+            var dateParam = currentDateStr;
+
+            Promise.all([
+                API.getRooms(),
+                API.getBookings({ date: dateParam })
+            ]).then(function (results) {
+                rooms = results[0].data || results[0];
+                bookings = results[1].data || results[1];
+                if (!Array.isArray(rooms)) rooms = [];
+                if (!Array.isArray(bookings)) bookings = [];
+                renderRoomCards();
+            }).catch(function (err) {
+                roomsContainer.innerHTML = '<div class="error-state">加载失败: ' + (err.message || '未知错误') + '</div>';
+            });
+        }
+
+        function renderRoomCards() {
+            if (!rooms.length) {
+                roomsContainer.innerHTML = '<div class="error-state" style="color:var(--text-muted);">暂无会议室</div>';
+                return;
+            }
+
+            var html = '';
+            for (var i = 0; i < rooms.length; i++) {
+                var room = rooms[i];
+                var roomBookings = getRoomBookings(room.id || room.roomId);
+                var status = getRoomStatus(roomBookings);
+                var statusLabel = status === 'free' ? '空闲' : '部分占用';
+                var statusClass = status;
+                var capacityText = room.capacity ? room.capacity + '人' : '';
+                var locationText = room.location || '';
+
+                html += '<div class="room-card" data-room-id="' + (room.id || room.roomId) + '">';
+                html += '<div class="room-card-header">';
+                html += '<div class="room-info">';
+                html += '<h3>' + escapeHtml(room.name || '会议室') + '</h3>';
+                html += '<div class="room-meta">';
+                if (locationText) html += '<span>&#x1F4CD; ' + escapeHtml(locationText) + '</span>';
+                if (capacityText) html += '<span>&#x1F465; ' + capacityText + '</span>';
+                html += '</div>';
+                html += '</div>';
+                html += '<div style="display:flex;align-items:center;gap:12px;">';
+                html += '<span class="room-status ' + statusClass + '">' + statusLabel + '</span>';
+                html += '<button class="btn-book" onclick="openBookingModal(' + (room.id || room.roomId) + ')">+ 预定</button>';
+                html += '</div>';
+                html += '</div>';
+                html += '<div class="room-timeline">';
+                html += renderTimeline(room, roomBookings);
+                html += '<div class="timeline-legend">';
+                html += '<span><span class="legend-dot booked"></span>已预定</span>';
+                html += '<span><span class="legend-dot free"></span>空闲</span>';
+                if (room.description) {
+                    html += '<span style="margin-left:auto;font-size:12px;color:var(--text-light);">' + escapeHtml(room.description) + '</span>';
+                }
+                html += '</div>';
+                html += '</div>';
+                html += '</div>';
+            }
+            roomsContainer.innerHTML = html;
+        }
+
+        /* ---------- timeline ---------- */
+        function renderTimeline(room, roomBookings) {
+            var startHour = 8;
+            var endHour = 20;
+            var totalMinutes = (endHour - startHour) * 60;
+
+            var html = '<div class="timeline-header">';
+            for (var h = startHour; h <= endHour; h += 2) {
+                html += '<span>' + pad(h) + ':00</span>';
+            }
+            html += '</div>';
+
+            html += '<div class="timeline-track" data-room-id="' + (room.id || room.roomId) + '">';
+
+            /* hour markers */
+            for (var h = startHour; h <= endHour; h++) {
+                var leftPct = ((h - startHour) / (endHour - startHour)) * 100;
+                html += '<span class="timeline-hour" style="left:' + leftPct.toFixed(2) + '%;">' + pad(h) + ':00</span>';
+            }
+
+            /* booked blocks */
+            for (var i = 0; i < roomBookings.length; i++) {
+                var b = roomBookings[i];
+                var bStart = parseTime(b.startTime);
+                var bEnd = parseTime(b.endTime);
+                var bStartMin = timeToMinutes(bStart.h, bStart.m);
+                var bEndMin = timeToMinutes(bEnd.h, bEnd.m);
+
+                var left = ((bStartMin - startHour * 60) / totalMinutes) * 100;
+                var width = ((bEndMin - bStartMin) / totalMinutes) * 100;
+
+                html += '<div class="timeline-block booked" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;"';
+                html += ' onmouseenter="showTooltip(event, \'' + encodeAttr(b.title || '') + '\', \'' + encodeAttr(b.userName || b.user || '') + '\', \'' + encodeAttr(b.department || '') + '\', \'' + b.startTime + '\', \'' + b.endTime + '\')"';
+                html += ' onmouseleave="hideTooltip()"';
+                html += ' onmousemove="moveTooltip(event)"';
+                html += '>';
+                html += escapeHtml(b.title || '');
+                html += '</div>';
+            }
+
+            /* free slots */
+            var freeSlots = getFreeSlots(roomBookings, startHour, endHour);
+            for (var i = 0; i < freeSlots.length; i++) {
+                var slot = freeSlots[i];
+                var slotStartMin = timeToMinutes(slot.h, slot.m);
+                var slotEndMin = timeToMinutes(slot.endH, slot.endM);
+                var slotWidth = ((slotEndMin - slotStartMin) / totalMinutes) * 100;
+                var slotLeft = ((slotStartMin - startHour * 60) / totalMinutes) * 100;
+
+                html += '<div class="timeline-block free-slot" style="left:' + slotLeft.toFixed(2) + '%;width:' + slotWidth.toFixed(2) + '%;"';
+                html += ' onclick="openBookingModal(' + (room.id || room.roomId) + ', \'' + currentDateStr + '\', ' + slot.h + ', ' + slot.m + ')"';
+                html += '></div>';
+            }
+
+            html += '</div>';
+            return html;
+        }
+
+        /* ---------- booking helpers ---------- */
+        function getRoomBookings(roomId) {
+            return bookings.filter(function (b) {
+                return (b.roomId === roomId || b.roomId === roomId.toString());
+            });
+        }
+
+        function getRoomStatus(roomBookings) {
+            return roomBookings.length > 0 ? 'partial' : 'free';
+        }
+
+        function getFreeSlots(roomBookings, startHour, endHour) {
+            var occupied = [];
+            for (var i = 0; i < roomBookings.length; i++) {
+                var b = roomBookings[i];
+                var bStart = parseTime(b.startTime);
+                var bEnd = parseTime(b.endTime);
+                occupied.push({ start: timeToMinutes(bStart.h, bStart.m), end: timeToMinutes(bEnd.h, bEnd.m) });
+            }
+            occupied.sort(function (a, b) { return a.start - b.start; });
+
+            var free = [];
+            var cursor = startHour * 60;
+
+            for (var i = 0; i < occupied.length; i++) {
+                if (occupied[i].start > cursor) {
+                    free.push({
+                        h: Math.floor(cursor / 60),
+                        m: cursor % 60,
+                        endH: Math.floor(occupied[i].start / 60),
+                        endM: occupied[i].start % 60
+                    });
+                }
+                cursor = Math.max(cursor, occupied[i].end);
+            }
+
+            var endOfDay = endHour * 60;
+            if (cursor < endOfDay) {
+                free.push({
+                    h: Math.floor(cursor / 60),
+                    m: cursor % 60,
+                    endH: Math.floor(endOfDay / 60),
+                    endM: endOfDay % 60
+                });
+            }
+
+            return free;
+        }
+
+        function isSlotFree(roomId, date, h, m) {
+            var roomBookings = bookings.filter(function (b) {
+                return (b.roomId === roomId || b.roomId === roomId.toString());
+            });
+            var startMin = timeToMinutes(h, m);
+            for (var i = 0; i < roomBookings.length; i++) {
+                var bStart = parseTime(roomBookings[i].startTime);
+                var bEnd = parseTime(roomBookings[i].endTime);
+                var bS = timeToMinutes(bStart.h, bStart.m);
+                var bE = timeToMinutes(bEnd.h, bEnd.m);
+                if (startMin >= bS && startMin < bE) return false;
+            }
+            return true;
+        }
+
+        /* ---------- tooltip ---------- */
+        window.showTooltip = function (e, title, userName, dept, startTime, endTime) {
+            tooltipTitle.textContent = title;
+            tooltipUser.textContent = userName + (dept ? ' · ' + dept : '');
+            tooltipTime.textContent = startTime + ' - ' + endTime;
+            tooltip.classList.add('show');
+            moveTooltip(e);
+        };
+
+        window.hideTooltip = function () {
+            tooltip.classList.remove('show');
+        };
+
+        window.moveTooltip = function (e) {
+            var x = e.clientX + 16;
+            var y = e.clientY + 16;
+            var tw = tooltip.offsetWidth;
+            var th = tooltip.offsetHeight;
+            if (x + tw > window.innerWidth - 10) x = e.clientX - tw - 16;
+            if (y + th > window.innerHeight - 10) y = e.clientY - th - 16;
+            tooltip.style.left = x + 'px';
+            tooltip.style.top = y + 'px';
+        };
+
+        /* ---------- booking modal ---------- */
+        window.openBookingModal = function (roomId, date, presetHour, presetMin) {
+            bookingModalState.roomId = roomId;
+            var room = rooms.find(function (r) { return (r.id || r.roomId) === roomId; });
+            modalRoomName.textContent = (room && room.name) || '会议室';
+            modalDate.value = currentDateStr;
+            conflictError.classList.remove('show');
+            conflictError.textContent = '';
+            modalTitle.value = '';
+            modalDescription.value = '';
+
+            populateTimeSelect(modalStartTime, presetHour, presetMin);
+            populateTimeSelect(modalEndTime);
+
+            if (presetHour !== undefined && presetMin !== undefined) {
+                modalStartTime.value = pad(presetHour) + ':' + pad(presetMin);
+                /* preset end time to one slot later */
+                var endH = presetHour;
+                var endM = presetMin + 30;
+                if (endM >= 60) { endH++; endM -= 60; }
+                if (endH < 20) {
+                    modalEndTime.value = pad(endH) + ':' + pad(endM);
+                } else {
+                    modalEndTime.value = '20:00';
+                }
+                checkConflict();
+            }
+
+            submitBtn.textContent = '确认预定';
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('loading');
+
+            bookingModal.classList.add('active');
+        };
+
+        window.closeBookingModal = function () {
+            bookingModal.classList.remove('active');
+            bookingModalState.roomId = null;
+        };
+
+        function populateTimeSelect(select, presetH, presetM) {
+            select.innerHTML = '<option value="">请选择</option>';
+            for (var h = 8; h < 20; h++) {
+                for (var m = 0; m < 60; m += 30) {
+                    var val = pad(h) + ':' + pad(m);
+                    var option = document.createElement('option');
+                    option.value = val;
+                    option.textContent = val;
+                    if (presetH !== undefined && presetM !== undefined && h === presetH && m === presetM) {
+                        option.selected = true;
+                    }
+                    select.appendChild(option);
+                }
+            }
+            select.value = '';
+        }
+
+        window.checkConflict = function () {
+            var startVal = modalStartTime.value;
+            var endVal = modalEndTime.value;
+            conflictError.classList.remove('show');
+            conflictError.textContent = '';
+            if (!startVal || !endVal) return;
+
+            var s = parseTime(startVal);
+            var e = parseTime(endVal);
+            if (timeToMinutes(e.h, e.m) <= timeToMinutes(s.h, s.m)) {
+                conflictError.textContent = '结束时间必须晚于开始时间';
+                conflictError.classList.add('show');
+                return;
+            }
+
+            var roomId = bookingModalState.roomId;
+            var date = currentDateStr;
+            var currentBookings = bookings.filter(function (b) {
+                return (b.roomId === roomId || b.roomId === roomId.toString());
+            });
+
+            for (var i = 0; i < currentBookings.length; i++) {
+                var b = currentBookings[i];
+                var bs = parseTime(b.startTime);
+                var be = parseTime(b.endTime);
+                var bsMin = timeToMinutes(bs.h, bs.m);
+                var beMin = timeToMinutes(be.h, be.m);
+                var sMin = timeToMinutes(s.h, s.m);
+                var eMin = timeToMinutes(e.h, e.m);
+                if (sMin < beMin && eMin > bsMin) {
+                    conflictError.textContent = '该时段与 "' + (b.title || '已有预定') + '" (' + b.startTime + '-' + b.endTime + ') 冲突';
+                    conflictError.classList.add('show');
+                    return;
+                }
+            }
+        };
+
+        window.submitBooking = function (e) {
+            e.preventDefault();
+            var roomId = bookingModalState.roomId;
+            var startVal = modalStartTime.value;
+            var endVal = modalEndTime.value;
+            var title = modalTitle.value.trim();
+            var description = modalDescription.value.trim();
+
+            if (!roomId) { showToast('请选择会议室'); return; }
+            if (!startVal) { showToast('请选择开始时间'); return; }
+            if (!endVal) { showToast('请选择结束时间'); return; }
+            if (!title) { showToast('请输入会议标题'); return; }
+
+            var s = parseTime(startVal);
+            var e = parseTime(endVal);
+            if (timeToMinutes(e.h, e.m) <= timeToMinutes(s.h, s.m)) {
+                showToast('结束时间必须晚于开始时间');
+                return;
+            }
+
+            submitBtn.textContent = '提交中...';
+            submitBtn.disabled = true;
+            submitBtn.classList.add('loading');
+
+            API.createBooking({
+                roomId: roomId,
+                date: currentDateStr,
+                startTime: startVal,
+                endTime: endVal,
+                title: title,
+                description: description
+            }).then(function () {
+                closeBookingModal();
+                showToast('预定成功！');
+                renderDashboard();
+            }).catch(function (err) {
+                if (err.message && err.message.indexOf('409') !== -1) {
+                    conflictError.textContent = '该时段已被其他人预定，请选择其他时间';
+                    conflictError.classList.add('show');
+                } else {
+                    conflictError.textContent = err.message || '预定失败，请稍后重试';
+                    conflictError.classList.add('show');
+                }
+                submitBtn.textContent = '确认预定';
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('loading');
+            });
+
+            return false;
+        };
+
+        /* ---------- escape helpers ---------- */
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function encodeAttr(str) {
+            if (!str) return '';
+            return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        /* ---------- init ---------- */
+        renderNavbar();
+        renderDashboard();
+
+    })();
+    </script>
+</body>
+</html>
