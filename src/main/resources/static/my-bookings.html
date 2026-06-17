@@ -87,19 +87,29 @@
             return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
 
+        function parseDate(isoStr) {
+            // Parse ISO datetime like "2026-06-15T09:00:00" or date "2026-06-15"
+            if (!isoStr) return null;
+            var m = isoStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m) return null;
+            return new Date(+m[1], +m[2] - 1, +m[3]);
+        }
+
         function isPast(endTime) {
             if (!endTime) return false;
-            var now = new Date();
-            var parts = endTime.split(':');
-            var end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +parts[0], +parts[1]);
-            return end <= now;
+            var d = parseDate(endTime);
+            if (!d) return false;
+            // Also parse time from ISO string for accurate comparison
+            var tm = endTime.match(/T(\d{2}):(\d{2})/);
+            if (tm) { d.setHours(+tm[1], +tm[2]); }
+            return d <= new Date();
         }
 
         function formatDateDisplay(dateStr) {
-            var parts = dateStr.split('-');
-            var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+            var d = parseDate(dateStr);
+            if (!d) return dateStr;
             var weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-            return +parts[0] + '年' + (+parts[1]) + '月' + (+parts[2]) + '日 星期' + weekdays[d.getDay()];
+            return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + weekdays[d.getDay()];
         }
 
         /* ---------- toast ---------- */
@@ -163,7 +173,7 @@
             var groups = {};
             for (var i = 0; i < bookings.length; i++) {
                 var b = bookings[i];
-                var dateKey = b.date || '';
+                var dateKey = (b.startTime || '').substring(0, 10);
                 if (!groups[dateKey]) groups[dateKey] = [];
                 groups[dateKey].push(b);
             }

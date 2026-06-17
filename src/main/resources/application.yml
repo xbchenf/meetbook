@@ -6,6 +6,7 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+    defer-datasource-initialization: true
     properties:
       hibernate:
         dialect: org.hibernate.community.dialect.SQLiteDialect
@@ -13,9 +14,15 @@ spring:
     init:
       mode: always
       data-locations: classpath:data.sql
+      encoding: UTF-8
 
 server:
   port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
 
 app:
   jwt:

@@ -647,9 +647,8 @@
 
             API.createBooking({
                 roomId: roomId,
-                date: currentDateStr,
-                startTime: startVal,
-                endTime: endVal,
+                startTime: currentDateStr + 'T' + startVal + ':00',
+                endTime: currentDateStr + 'T' + endVal + ':00',
                 title: title,
                 description: description
             }).then(function () {
@@ -657,8 +656,8 @@
                 showToast('预定成功！');
                 renderDashboard();
             }).catch(function (err) {
-                if (err.message && err.message.indexOf('409') !== -1) {
-                    conflictError.textContent = '该时段已被其他人预定，请选择其他时间';
+                if (err.message && err.message.indexOf('已被预定') !== -1) {
+                    conflictError.textContent = err.message;
                     conflictError.classList.add('show');
                 } else {
                     conflictError.textContent = err.message || '预定失败，请稍后重试';
