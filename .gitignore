@@ -20,5 +20,10 @@ Thumbs.db
 # Environment
 .env
 
+# Screenshot temp files
+screenshot*.html
+screenshot*.js
+node_modules/
+
 # Logs
 *.log
